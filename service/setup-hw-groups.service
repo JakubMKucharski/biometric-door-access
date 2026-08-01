@@ -1,0 +1,14 @@
+[Unit]
+Description=Create Android GID groups for hardware access
+# Run very early, no special dependencies
+DefaultDependencies=no
+After=local-fs.target
+Before=face-recognition.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/data/face_recognition/setup_groups.sh
+
+[Install]
+WantedBy=multi-user.target

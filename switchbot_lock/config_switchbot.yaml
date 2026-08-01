@@ -1,0 +1,28 @@
+# =============================================================================
+# SwitchBot Lock Ultra - Configuration
+# =============================================================================
+# NOTE: This file contains sensitive data - do not share the filled-in
+# version publicly! Replace the placeholders below with your own values.
+#
+# How to obtain key_id + encryption_key:
+#   They are issued by the SwitchBot API for your account/device.
+#   See PROTOCOL_INFO.md for details.
+
+device:
+  name: "Lock Ultra"
+  mac_address: "00:00:00:00:00:00"   # Your lock's BLE MAC address
+
+encryption:
+  key_id: "00"                        # 2 hex chars - from the SwitchBot API
+  encryption_key: "your_encryption_key_32_hex_chars"  # AES-128 key (32 hex chars) - from the SwitchBot API
+
+ble:
+  adapter_path: "/org/bluez/hci0"
+  service_uuid: "cba20d00-224d-11e6-9fb8-0002a5d5c51b"
+  tx_uuid: "cba20002-224d-11e6-9fb8-0002a5d5c51b"
+  rx_uuid: "cba20003-224d-11e6-9fb8-0002a5d5c51b"
+
+timeouts:
+  scan: 10
+  connect: 15
+  command: 5

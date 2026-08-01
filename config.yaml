@@ -1,0 +1,683 @@
+# Face Recognition Pipeline - Configuration
+# Platform: Qualcomm QCS6490 / Adreno 643
+# Step 5: Face Detection + Tracking + HRNet Landmarks + ArcFace Alignment
+
+camera:
+  # RTSP stream URL - replace user/password/IP with your camera credentials
+  rtsp_url: "rtsp://user:password@192.168.1.64:554/Streaming/Channels/101"
+  # Alternative: a plain RTSP relay without credentials
+  #rtsp_url: "rtsp://192.168.1.100:8554/stream"
+  width: 1920
+  height: 1080
+  framerate: 25
+  latency_ms: 400
+  # RTSP connection stability settings
+  protocols: "tcp"
+  timeout_us: 5000000        # 5s general timeout
+  tcp_timeout_us: 5000000    # 5s TCP timeout
+  retry: 5                   # Number of retries
+  do_retransmission: true    # Enable retransmission
+
+# Distortion parameters (from Step 2 fisheye calibration 2026-01-02)
+# Model: Kannala-Brandt (fisheye_stereographic) - stable for FOV > 120°
+distortion:
+  model: "fisheye_stereographic"
+  fov_degrees: 131                # Camera diagonal FOV
+  # Kannala-Brandt coefficients (angle-based distortion):
+  k1: 0.045628
+  k2: 0.064802
+  k3: -0.067717
+  k4: 0.016960
+  center_x: 0.492507              # Optical center (normalized)
+  center_y: 0.476501
+  fx: 0.414795                    # Focal length (normalized, informational)
+  fy: 0.737267
+  optimal_scale: 1.1              # Calculated for 0% black pixels
+  calibrated: true
+  calibration_date: "2026-01-02 11:08"
+  calibration_error: 0.3994
+
+# Color correction (HDR/WDR handled by camera)
+color:
+  saturation: 0.85
+  exposure: 1.0
+  brightness: 1.0
+  contrast: 1.0
+  gamma: 1.0
+  bt601_to_full: false
+
+display:
+  split_view: true
+  show_fps: true
+
+performance:
+  queue_size: 15
+  gpu_boost: true
+
+# Face detection model configuration
+inference:
+  # Crop alignment for 16:9 -> 4:3 conversion
+  # 'left'   = keep left side (cut right)
+  # 'right'  = keep right side (cut left)
+  # 'center' = symmetric crop
+  crop_alignment: 'left'
+  
+  # Model paths
+  model_path: "/data/face_recognition/face_det_lite-lightweight-face-detection-w8a8.tflite"
+  delegate_path: "/usr/lib/libQnnTFLiteDelegate.so"
+  
+  # Model input dimensions (4:3 aspect ratio)
+  # Input tensor: uint8[1,480,640,1] -> 640x480 (WxH)
+  input_width: 640
+  input_height: 480
+  
+  # Model architecture parameters
+  # Heatmap tensor: uint8[1,60,80,1] -> 80x60 (WxH)
+  # stride = 640/80 = 8
+  stride: 8
+  
+  # Detection parameters
+  detection_threshold: 0.55
+  nms_iou_threshold: 0.3
+
+# UINT8 quantization parameters (from Netron analysis)
+# Formula: real_value = scale * (q - zero_point)
+#
+# Model tensors:
+#   input:    uint8[1,480,640,1]  - 0.003921568859368563 * q
+#   heatmap:  uint8[1,60,80,1]    - 0.02655986323952675 * (q - 191)
+#   bbox:     uint8[1,60,80,4]    - 0.2634654939174652 * (q - 10)
+#   landmark: uint8[1,60,80,10]   - 0.1686655879020691 * (q - 102)
+quantization:
+  heatmap_scale: 0.02655986323952675
+  heatmap_zero_point: 191
+  bbox_scale: 0.2634654939174652
+  bbox_zero_point: 10
+  landmark_scale: 0.1686655879020691
+  landmark_zero_point: 102
+
+# ============================================================================
+# HRNet Landmarks Configuration (Step 5)
+# ============================================================================
+# Model: HRNetFace trained on COFW dataset (29 landmarks)
+# Input: uint8[1,3,256,256] NCHW format
+# Output: uint8[1,29,64,64] heatmaps
+#
+# Quantization (from Netron):
+#   input:  0.003921568859368563 * q
+#   output: 0.003781577106565237 * (q - 12)
+
+hrnet:
+  # Enable/disable HRNet landmark detection
+  enabled: true
+  
+  # Model and wrapper paths
+  model_path: "/data/face_recognition/hrnet_face-hrnetface-w8a8.tflite"
+  wrapper_path: "/data/face_recognition/hrnet_wrapper"
+  
+  # Input dimensions (fixed by model)
+  input_size: 256
+  
+  # Output heatmap dimensions
+  heatmap_size: 64
+  num_landmarks: 29
+  
+  # Quantization parameters
+  output_scale: 0.003781577106565237
+  output_zero_point: 12
+  
+  # ==========================================================================
+  # COFW 29 Landmarks -> Individual point indices
+  # ==========================================================================
+  # Verified by visual inspection:
+  landmark_indices:
+    # Eyes - 4 corners each (for geometric center calculation)
+    left_eye_left_corner: 8      # Left eye, left corner
+    left_eye_right_corner: 10    # Left eye, right corner
+    left_eye_top: 12             # Left eye, top
+    left_eye_bottom: 13          # Left eye, bottom
+    
+    right_eye_left_corner: 11    # Right eye, left corner
+    right_eye_right_corner: 9    # Right eye, right corner
+    right_eye_top: 14            # Right eye, top
+    right_eye_bottom: 15         # Right eye, bottom
+    
+    # Nose
+    nose_left: 18                # Nose, left edge
+    nose_right: 19               # Nose, right edge
+    nose_tip: 20                 # Nose tip (used for ArcFace)
+    nose_base: 21                # Nose, base/bottom
+    
+    # Mouth - corners
+    mouth_left: 22               # Mouth, left corner
+    mouth_right: 23              # Mouth, right corner
+
+# ==========================================================================
+# Face Landmark Processor Configuration
+# ==========================================================================
+# Adaptive Kalman filter + EMA quality gating for stable landmarks
+# Architecture: Master-Slave with voting-based fusion
+# Supports DAY/NIGHT profile switching for different lighting conditions
+
+landmark_processor:
+  # Time-aware EMA for smooth_scores (confidence quality gating)
+  # effective_alpha is interpreted at nominal 25fps (40ms frame interval)
+  # Longer frame gaps = stronger update (automatic adaptation)
+  # Higher = faster reaction, more responsive; Lower = slower, more stable
+  smooth_scores_effective_alpha: 0.4
+  
+  # Quality threshold - minimum smooth_score for all 5 points
+  # If min(all_5_smooth_scores) > threshold -> READY, else SKIPPED
+  # Range: 0.0 - 1.0 (heatmap confidence after dequantization)
+  quality_threshold: 0.60
+  
+  # Timeout - apply soft reset (covariance inflation) if gap > this value
+  # Handles "face disappeared and reappeared" scenarios
+  timeout_ms: 200
+  # Soft reset: inflate covariance instead of hard reset (preserves velocity/momentum)
+  timeout_inflation_factor: 100.0
+  
+  # R_K - exponential factor for confidence->R mapping (constant, curve shape)
+  # R_MIN varies by day/night profile (base uncertainty level)
+  R_K: 3.5
+  
+  # Shared Kalman parameters (same for day/night)
+  kalman:
+    # Maneuver detection thresholds
+    maneuver_threshold_px: 1.5      # Innovation error to trigger maneuver mode (lower = faster detection)
+    maneuver_confidence_gate: 0.5   # Min confidence to trust large innovation as real movement
+  
+  # ==========================================================================
+  # DAY PROFILE - Responsive tracking, minimal lag
+  # ==========================================================================
+  # Use when lighting is good and landmarks are reliable
+  kalman_day:
+    # Master (centroid tracking)
+    master_friction: 0.985          # Minimal damping, smooth following
+    master_process_noise_q: 5.0     # High responsiveness to direction changes
+    maneuver_boost_q: 100.0         # Strong boost for sudden movements
+    R_MIN: 0.2                      # High trust in measurements
+    
+    # Scale (face size tracking)
+    scale_friction: 0.98            # Smooth scale changes
+    scale_process_noise_q: 1.0      # Responsive to zoom in/out
+    
+    # Slave (landmark geometry - positions relative to centroid)
+    slave_friction: 0.98            # Allow natural face deformation
+    slave_process_noise_q: 0.2      # Moderate geometry flexibility
+  
+  # ==========================================================================
+  # NIGHT PROFILE - Fast centroid + rigid geometry
+  # ==========================================================================
+  # Philosophy: Centroid tracks movement, Slaves filter detection errors
+  # Master and Scale behave like DAY, only Slaves are rigid
+  # TWILIGHT also uses this profile
+  kalman_night:
+    # Master (centroid tracking) - almost like DAY (must follow face)
+    master_friction: 0.985          # Same as day - smooth following
+    master_process_noise_q: 4.0     # 80% of day - responsive
+    maneuver_boost_q: 80.0          # Strong boost for sudden movements
+    R_MIN: 0.3                      # Slightly less trust than day (0.2)
+    
+    # Scale (face size tracking) - COMPROMISE: faster than 0.3, but filters noise
+    # Scale is computed from raw HRNet points, so it's noisy at night
+    scale_friction: 0.97            # Between day (0.98) and previous (0.96)
+    scale_process_noise_q: 0.5      # Between day (1.0) and too-slow (0.3)
+    
+    # Slave (landmark geometry) - RIGID to filter detection errors
+    # Note: Slave tracks normalized deltas, Scale handles actual size changes
+    slave_friction: 0.92            # Strong damping - ignores sudden jumps
+    slave_process_noise_q: 0.05     # Low but allows slow head angle changes
+  
+  # Pose gate - reject faces turned too far from frontal
+  # ArcFace works best with near-frontal faces
+  pose_gate:
+    enabled: true
+    yaw_threshold_deg: 8.0       # Max |yaw| (left/right turn)
+    pitch_threshold_deg: 15.0     # Max |pitch| (up/down tilt)
+    hysteresis_deg: 1.5           # Schmitt trigger margin to prevent flickering
+    # Time-aware EMA for pose smoothing
+    # effective_alpha is interpreted at nominal 25fps (40ms frame interval)
+    # Longer frame gaps = stronger update (automatic adaptation)
+    ema_alpha: 0.4
+  
+  # Adaptive stiffness - slave filter Q depends on yaw
+  # DISABLED: Was causing "jelly effect" - destabilizing geometry on normal head movements
+  # Stage 4 behavior: rigid geometry regardless of pose for stable alignment
+  adaptive_stiffness:
+    enabled: false
+    yaw_threshold_deg: 15.0       # (ignored when disabled)
+    boost_factor: 5.0             # (ignored when disabled)
+  
+  # Smart initialization
+  # Low threshold = prefer actual measurement over template (even if noisy)
+  # High threshold = prefer anatomical template (introduces "mean face" bias)
+  init_confidence_threshold: 0.15  # Lowered from 0.5 to use real data
+
+# ArcFace alignment configuration
+arcface:
+  # Output size for aligned faces
+  output_size: 112
+  
+  # Standard ArcFace reference points (for 112x112 output)
+  # These are the target positions for the 5 landmarks after alignment
+  reference_points:
+    left_eye: [38.2946, 51.6963]
+    right_eye: [73.5318, 51.5014]
+    nose: [56.0252, 71.7366]
+    mouth_left: [41.5493, 92.3655]
+    mouth_right: [70.7299, 92.2041]
+
+# Kalman predictor settings
+# Predicts face position to compensate for inference latency (~40ms)
+kalman:
+  # How many measurements before prediction starts
+  min_measurements: 2
+  
+  # Expected frame interval in milliseconds (25 FPS = 40ms)
+  frame_interval_ms: 40
+  
+  # Max position uncertainty (pixels) before disabling crop
+  # Higher = more tolerant of fast movement, but larger crops
+  max_uncertainty: 200
+  
+  # Base safety margin around predicted bbox (fraction of bbox size)
+  # 0.10 = 10% extra border on each side (minimum margin when stationary)
+  # Note: Horizontal margin = full, Vertical margin = half (for aspect ratio optimization)
+  safety_margin: 0.10
+  
+  # Velocity damping per frame (like landmark centroid: 0.985)
+  # 1.0 = no damping, 0.985 = 1.5% decay per frame
+  velocity_damping: 0.985
+  
+  # Grace period: how many frames without detection before Kalman resets
+  # At 25fps: 10 frames = 400ms, gives time for momentary detection failures
+  max_frames_without_detection: 10
+  
+  # ==========================================================================
+  # Velocity-based dynamic margins (normalized by bbox size)
+  # ==========================================================================
+  # Total margin = safety_margin + velocity_margin
+  # velocity_margin = min(normalized_speed * velocity_margin_gain, safety_margin)
+  # Maximum total margin = 2 × safety_margin (calculated automatically)
+  #
+  # normalized_speed = speed_px / bbox_width (in "bbox units per frame")
+  # This makes margins independent of distance from camera!
+  
+  # Gain: how much margin per unit of normalized speed
+  # At 0.067 bbox/frame (6.7% of bbox width per frame) with gain=1.5: extra margin = 0.10 (10%) = max
+  # For 150px bbox: max margins at 10 px/frame horizontal speed
+  velocity_margin_gain: 1.5
+  
+  # ==========================================================================
+  # Cold start detection (prevents crop loss after stationary period)
+  # ==========================================================================
+  # When face has been stationary for N frames and suddenly moves,
+  # Kalman velocity estimate lags behind. Cold start adds temporary bonus margin.
+  # All thresholds are normalized by bbox size for distance independence.
+  
+  # How many frames of low speed before "cold" state
+  cold_start_frames: 15
+  
+  # Speed threshold (bbox/frame) - below this is considered "stationary"
+  # 0.03 = 3% of bbox width per frame
+  cold_start_speed_threshold: 0.03
+  
+  # Innovation threshold (bbox units) - above this triggers cold start boost
+  # Innovation = |measurement - prediction| / bbox_width
+  # 0.15 = 15% of bbox width
+  cold_start_innovation_threshold: 0.15
+  
+  # Bonus margin during cold start (added to total margin)
+  cold_start_margin_bonus: 0.10
+  
+  # How many frames to apply cold start bonus after trigger
+  cold_start_boost_frames: 5
+
+# Face crop output settings
+face_crop:
+  # Max face size to save (faces larger than 800x800 are skipped)
+  max_size: 800
+  
+  # How many images to batch before writing to disk
+  batch_size: 10
+  
+  # Output directory (relative to script or absolute path)
+  output_dir: "Faces"
+
+# Sun-time based day/night/twilight classification
+# Uses astronomical calculations based on location with:
+# - Equation of Time correction (Earth's elliptical orbit)
+# - Timezone offset (local clock vs solar time)
+sun_time:
+  # Location coordinates (decimal degrees)
+  # Default: Marki, Poland (near Warsaw)
+  latitude: 52.32
+  longitude: 21.10
+  # System timezone (IANA name matching /usr/share/zoneinfo/)
+  # Set on device at startup via symlink to /etc/localtime
+  # This ensures correct timestamps in logs, pool.json, and sun calculations
+  timezone: "Europe/Warsaw"
+  # Twilight margin: minutes before/after sunrise/sunset
+  # During this period, classification = "twilight"
+  # These crops will be compared against both day and night references
+  twilight_minutes: 30
+  # UTC offset in hours (e.g., 1 for CET, 2 for CEST)
+  # Leave commented out or set to null for auto-detection from system
+  # utc_offset: 1
+
+# Face quality filtering
+face_quality:
+  enabled: true
+  
+  # Minimum face size for ArcFace (both width and height must meet)
+  min_face_size: 112
+  
+  # New series folder after N seconds without detection
+  series_timeout_sec: 5
+  
+  # Dynamic threshold parameters
+  # Sharpness is measured on original pixels (ROI), not on scaled 112x112
+  # Threshold scales with face size (measured by inter-eye distance)
+  dynamic_threshold:
+    # Reference inter-eye distance in pixels (ArcFace 112x112 standard)
+    # From ArcFace reference points: 73.5 - 38.3 ≈ 35px
+    reference_eye_distance: 35
+    
+    # Base sharpness thresholds (for face with eye_distance = 35px)
+    # These are calibrated for ArcFace-sized faces
+    base_sharpness_day: 90.0
+    base_sharpness_night: 80.0
+    
+    # Scaling exponent: how fast threshold drops with face size increase
+    # Formula: T_dyn = T_base * (eye_ref / eye_distance)^beta
+    # 1.0 = linear, 2.0 = quadratic (matches signal theory)
+    scaling_exponent_beta: 2.0
+    
+    # Floor factor: minimum % of base threshold (protects against motion blur)
+    # 0.3 = threshold never drops below 30% of base
+    min_threshold_floor_factor: 0.3
+
+# Multi-face tracking settings
+multi_face:
+  # Maximum number of faces to track simultaneously
+  # Priority: largest faces (closest to camera)
+  max_trackers: 5
+  
+  # Grace period: frames without detection before tracker is removed
+  # At 25fps: 10 frames = 400ms
+  grace_frames: 10
+
+# ============================================================================
+# Calibration Capture Configuration
+# ============================================================================
+# Collects high-quality face samples for:
+# - Post-Training Quantization (PTQ) calibration of ArcFace model
+# - Anchor optimization and analysis
+#
+# Saves to: Faces/FOR_QUANTIZATION/aligned_112x112/ and raw_crops/
+# Naming: img_{timestamp_ms}_{tracker_id}_{mean_conf}_{day|night}.jpg
+
+calibration_capture:
+  # Master enable/disable switch
+  enabled: true
+  
+  # Day thresholds (strict - good lighting conditions)
+  day:
+    laplacian_threshold: 120        # Sharpness minimum (Laplacian variance)
+    min_landmark_confidence: 0.7    # ALL 5 smooth_scores must exceed this
+    max_clipping_percent: 5.0       # Max % of pixels at 0 or 255
+  
+  # Night thresholds (relaxed - low light conditions)
+  night:
+    laplacian_threshold: 90         # Lower sharpness requirement
+    min_landmark_confidence: 0.7   # Lower confidence requirement
+    max_clipping_percent: 15.0      # Allow more clipping (noise, low contrast)
+  
+  # Pose constraints (same for day/night)
+  # ArcFace works best with near-frontal faces
+  max_yaw_deg: 7.0                 # Max |yaw| (left/right turn)
+  max_pitch_deg: 10.0               # Max |pitch| (up/down tilt)
+  
+  # Rate limiting
+  # Collects best candidate per tracker per second (by mean confidence)
+  min_interval_ms: 1000             # Minimum 1 second between saves per tracker
+  
+  # Optional limits
+  max_images: 0                     # 0 = unlimited, >0 = stop after N images
+
+# ============================================================================
+# ArcFace Biometric Recognition Configuration
+# ============================================================================
+# Real-time face recognition using ArcFace embeddings.
+# Compares detected faces against anchor database for identification.
+#
+# Anchor structure:
+#   Anchors/{user_name}/Day/*.jpg   - Daytime reference images
+#   Anchors/{user_name}/Night/*.jpg - Nighttime reference images
+#
+# At startup, anchors are processed through HRNet + ArcFace to create
+# embedding vectors. During runtime, each detected face is compared
+# against relevant anchors (based on time of day).
+
+arcface_biometric:
+  # Master enable/disable switch
+  enabled: true
+  
+  # Model and wrapper paths
+  # Full INT8 model: arcface_full_int8.tflite
+  model_path: "/data/face_recognition/arcface_full_int8.tflite"
+  wrapper_path: "/data/face_recognition/arcface_wrapper"
+  
+  # Backend selection (for debugging)
+  # false = HTP (NPU) - fast but may have issues
+  # true  = CPU - slower but reference implementation
+  use_cpu: true
+  
+  # Input dimensions (fixed by model)
+  input_size: 112
+  
+  # Embedding dimensions
+  embedding_dim: 512
+  
+  # Quantization parameters (from Netron analysis of Full INT8 model)
+  # Input:  real = 0.0078125 * (q + 1)  =>  scale=0.0078125, zero_point=-1
+  # Output: real = 0.03912786766886711 * (q - 5)  =>  scale=0.03912787, zero_point=5
+  # Note: C wrapper handles output dequantization and L2 normalization
+  input_scale: 0.0078125
+  input_zero_point: -1
+  output_scale: 0.03912786766886711
+  output_zero_point: 5
+  
+  # Anchor database location
+  anchors_dir: "Anchors"
+  
+  # ==========================================================================
+  # Matching Thresholds (cosine similarity)
+  # ==========================================================================
+  # Higher threshold = stricter matching (fewer false positives)
+  # Lower threshold = more permissive (fewer false negatives)
+  # Typical ArcFace thresholds: 0.3-0.5 depending on application
+  
+  threshold_day: 0.65         # Threshold for daytime (good lighting)
+  threshold_night: 0.50       # Lower threshold for night (worse conditions)
+  threshold_twilight: 0.50    # Intermediate for twilight periods
+
+# ============================================================================
+# BIOMETRIC POOL CONFIGURATION (New Adaptive Pattern System)
+# ============================================================================
+# Replaces: AnchorManager + BiometricMatcher + CalibrationCaptureManager
+#
+# Structure:
+#   BiometricData/{user}/Anchors/Day/*.jpg  - Static backup patterns
+#   BiometricData/{user}/Anchors/Night/*.jpg
+#   BiometricData/{user}/Dynamic/Day/       - 25 adaptive slots (100k points)
+#   BiometricData/{user}/Dynamic/Night/
+#   BiometricData/{user}/Queue/Day/         - 20 entry input queue
+#   BiometricData/{user}/Queue/Night/
+
+biometric_pool:
+  # Master enable/disable switch
+  enabled: true
+  
+  # Base directory for all user data
+  base_dir: "BiometricData"
+  
+  # Dynamic Pool Configuration
+  dynamic_pool_size: 25
+  best_tier_size: 5
+  total_points: 100000
+  max_points_per_pattern: 10000
+  
+  # Input Queue Configuration
+  queue_size: 50
+  
+  # Economics Parameters
+  win_reward: 24
+  
+  # Matching Thresholds (cosine similarity)
+  threshold_day: 0.50
+  threshold_night: 0.50
+  threshold_twilight: 0.50
+  
+  # Queue Similarity Threshold
+  # Prevents adding crops too similar to existing patterns
+  # If similarity to ANY existing pattern > this threshold, reject queue entry
+  similarity_threshold_queue: 0.90
+  
+  # Batch Voting Configuration
+  # Collects voting entries during tracker lifetime, processes in batch on tracker lost
+  batch_voting:
+    enabled: true
+    max_votes_per_tracker: 100        # Maximum votes to process per tracker
+    max_shame_per_tracker: 2          # Maximum Shame penalties per tracker (prevents churn)
+    sampling_strategy: 'random_uniform'  # Sampling method: 'random_uniform'
+  
+  # Queue Entry Quality Thresholds
+  day:
+    laplacian_threshold: 120
+    min_landmark_confidence: 0.7
+    max_clipping_percent: 5.0
+  
+  night:
+    laplacian_threshold: 90
+    min_landmark_confidence: 0.7
+    max_clipping_percent: 15.0
+  
+  # Pose constraints
+  max_yaw_deg: 7.0
+  max_pitch_deg: 10.0
+
+# ============================================================================
+# DOOR ACCESS CONTROLLER CONFIGURATION
+# ============================================================================
+# Controls camera peripherals: button backlight, door open signal
+# Camera: Hikvision DS-KV8113-WME1 (or similar VideoIntercom)
+#
+# Backlight: Visual feedback that system sees a face
+# Door Signal: Audio+LED feedback when user is recognized
+
+door_access:
+  # Master enable/disable switch
+  enabled: true
+  
+  # Hikvision camera connection - replace with your camera credentials
+  # Note: This is the intercom camera, not the RTSP stream camera
+  camera_ip: "192.168.1.64"
+  username: "admin"
+  password: "your_password"
+  
+  # Log file for access events (relative to script directory)
+  log_file: "logs/access_log.txt"
+  
+  # Backlight timing (button illumination)
+  # ⚠️ DO NOT decrease below these values - risk of camera lockout!
+  backlight:
+    min_on_time: 2.0           # Minimum time backlight stays ON (seconds)
+    min_off_time: 1.0          # Minimum time backlight stays OFF (seconds)
+    min_request_interval: 1.0  # Minimum time between HTTP requests (seconds)
+  
+  # Door signal timing
+  door:
+    # Cooldown after all trackers disappear before allowing new door open
+    # Prevents repeated beeping when same person is recognized multiple times
+    cooldown_after_all_lost: 5.0
+
+# ============================================================================
+# SWITCHBOT LOCK ULTRA CONFIGURATION
+# ============================================================================
+# SwitchBot Lock Ultra controller integrated with the biometric system.
+#
+# Architecture: 4 daemons + orchestrator
+# - Daemon 1 (BLE): Persistent BLE connection, poll every 3s, command queue
+# - Daemon 2 (Unlock): Waits for biometrics -> UNLOCK via Daemon 1
+# - Daemon 3 (Exit Mode): 30s timer blocking unlock after door_open
+# - Daemon 4 (Auto-lock): 5min timer -> separate BLE -> lock
+#
+# Flow IN:
+# 1. Tracker -> Daemon 1 connect -> status: locked+closed
+# 2. Daemon 2 starts, waits for biometrics
+# 3. Biometrics OK -> UNLOCK via Daemon 1 queue
+# 4. lock=unlocked -> Daemon 1 shutdown -> cooldown 10s
+# 5. 5min -> Daemon 4: short BLE -> lock
+#
+# Flow OUT:
+# 1. Tracker -> Daemon 1 connect -> status: door=open
+# 2. Daemon 3 activated (30s), Daemon 1 shutdown
+# 3. Biometric recognition -> reset Daemon 3 timer
+# 4. 30s pass -> Daemon 3 finishes
+# 5. Daemon 4: 5min -> lock
+
+switchbot_lock:
+  # Master enable/disable switch
+  enabled: true
+  
+  # Path to lock configuration (relative to step5.py directory)
+  # Contains: MAC address, encryption key, BLE timeouts
+  config_path: "switchbot_lock/config_switchbot.yaml"
+  
+  # Log file for access events (relative to step5.py directory)
+  log_file: "logs/switchbot_access.log"
+  
+  # === DAEMON 1: BLE CONNECTION MANAGER ===
+  # Lock status poll interval (seconds)
+  # Maintains BLE connection and detects state changes
+  ble_poll_interval_sec: 3.0
+  
+  # Debounce after trackers disappear (seconds)
+  # After the last tracker disappears, wait this long before BLE disconnect
+  # Protects against tracker flickering (disappearing/reappearing)
+  tracker_debounce_sec: 3.0
+  
+  # Cooldown after unlock/door_open (seconds)
+  # Blocks Daemon 1 restart after detecting unlocked or door_open
+  # Prevents flickering: lock open -> daemon starts -> immediate shutdown
+  daemon1_cooldown_sec: 10.0
+  
+  # === DAEMON 2: UNLOCK HANDLER ===
+  # Maximum number of unlock attempts (including the first one)
+  # On JAMMED: retract deadbolt (LOCK) + retry UNLOCK
+  unlock_max_retries: 3
+  
+  # Timeout for a single unlock command (seconds)
+  unlock_command_timeout_sec: 15
+  
+  # === DAEMON 3: EXIT MODE ===
+  # Lockout timeout after detecting door_open (seconds)
+  # Timer reset ONLY by biometric recognition
+  exit_mode_timeout_sec: 30
+  
+  # === DAEMON 4: AUTO-LOCK ===
+  # Auto-lock timeout (seconds)
+  # Lock will close automatically after this time without biometric recognitions
+  # Timer reset ONLY by biometric recognition
+  auto_lock_timeout_sec: 300  # 5 minutes
+  
+  # Maximum number of lock attempts (including the first one)
+  lock_max_retries: 3
+  
+  # === BLE TIMEOUTS ===
+  # Overrides values from config_switchbot.yaml if set
+  # ble_scan_timeout_sec: 10
+  # ble_connect_timeout_sec: 15
+  # ble_command_timeout_sec: 5

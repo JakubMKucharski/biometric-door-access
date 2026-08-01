@@ -1,0 +1,41 @@
+# ML models - not distributed with the repo (download from Qualcomm AI Hub,
+# quantize ArcFace yourself - see README.md)
+*.tflite
+
+# Runtime data
+logs/
+Faces/
+*.log
+
+# Biometric runtime data (keep the empty Queue structure, ignore generated data)
+BiometricData/**/Dynamic/
+BiometricData/**/Anchors/
+BiometricData/**/*.jpg
+BiometricData/**/*.emb
+BiometricData/**/*.sha256
+BiometricData/**/backups/
+
+# Filled-in configs with real credentials (commit sanitized versions only)
+config.local.yaml
+config_switchbot.local.yaml
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Compiled C wrappers
+hrnet_wrapper
+arcface_wrapper
+*.o
+
+# Editor / OS junk
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+desktop.ini
+struktura.txt
+
+# Leftover folder from the pre-flattened structure
+24. */

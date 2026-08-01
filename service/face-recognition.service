@@ -1,0 +1,50 @@
+[Unit]
+Description=Face Recognition Pipeline - Step 5
+# Wait for network, bluetooth, multimedia, AND group creation
+After=network.target bluetooth.target multimedia.target setup-hw-groups.service
+Requires=bluetooth.target setup-hw-groups.service
+# Only start if autostart flag exists
+ConditionPathExists=/data/face_recognition/.autostart_enabled
+StartLimitIntervalSec=300
+StartLimitBurst=20
+
+[Service]
+Type=simple
+WorkingDirectory=/data/face_recognition
+User=root
+Group=root
+
+# ──────────────────────────────────────────────────────────────────────
+# Hardware access groups (Qualcomm/Android GIDs)
+# Required for NPU (1003/1004), Bluetooth (3001/3002), DSP
+# Groups are created by setup-hw-groups.service (Requires= above)
+# ──────────────────────────────────────────────────────────────────────
+SupplementaryGroups=1003 1004 1007 1011 1015 1028 3001 3002 3003 3006
+
+# ──────────────────────────────────────────────────────────────────────
+# Environment: loaded from external file (easy to update on SDK upgrade)
+# Contains: ADSP_LIBRARY_PATH, LD_LIBRARY_PATH, PYTHONUNBUFFERED,
+#           HOME, XDG_RUNTIME_DIR, WAYLAND_DISPLAY
+# ──────────────────────────────────────────────────────────────────────
+EnvironmentFile=/etc/qnn-env.conf
+
+# Process priority
+Nice=-10
+
+# Create logs dir BEFORE systemd opens the log file for append
+ExecStartPre=/bin/mkdir -p /data/face_recognition/logs
+
+# Wrapper handles: FastRPC wait, governor setup, diagnostics, then exec's python
+ExecStart=/data/face_recognition/run_ai_wrapper.sh
+
+# Restart policy
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+
+# Logging
+StandardOutput=append:/data/face_recognition/logs/face_recognition.log
+StandardError=append:/data/face_recognition/logs/face_recognition.log
+
+[Install]
+WantedBy=multi-user.target
