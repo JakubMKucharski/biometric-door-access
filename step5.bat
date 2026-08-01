@@ -651,13 +651,13 @@ echo ERROR: BiometricData folder not found!
 echo.
 echo To create the folder structure:
 echo   1. Create BiometricData folder
-echo   2. Create subfolder for each user (e.g., Kuba, Anna)
+echo   2. Create subfolder for each user (e.g., User_1, User_2)
 echo   3. Inside each user, create: Anchors/Day and Anchors/Night
 echo   4. Place JPG face images in Day/Night folders
 echo.
 echo Example:
-echo   BiometricData\Kuba\Anchors\Day\anchor_0.jpg
-echo   BiometricData\Kuba\Anchors\Night\anchor_0.jpg
+echo   BiometricData\User_1\Anchors\Day\anchor_0.jpg
+echo   BiometricData\User_1\Anchors\Night\anchor_0.jpg
 echo.
 pause
 goto menu
