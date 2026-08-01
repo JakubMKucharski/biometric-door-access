@@ -986,7 +986,7 @@ class DynamicPool:
         """
         Get set of slot indices that changed since last call, then clear.
         
-        Used by step5.py to notify integrity manager which slots need
+        Used by main.py to notify integrity manager which slots need
         checksum recalculation.
         
         Returns:
@@ -1459,7 +1459,7 @@ class BiometricPoolManager:
             img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
             h, w = img_rgb.shape[:2]
             
-            # Preprocess for HRNet (same as step5.preprocess_for_hrnet)
+            # Preprocess for HRNet (same as main.preprocess_for_hrnet)
             padded_size = max(h, w)
             pad_x = (padded_size - w) // 2
             pad_y = (padded_size - h) // 2

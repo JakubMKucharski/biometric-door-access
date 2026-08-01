@@ -63,7 +63,7 @@ a1b2c3d4e5f6... (the raw SHA-256 hex digest of the pool.json file)
 ## 3. Module Architecture
 
 ```
-step5.py (orchestrator)
+main.py (orchestrator)
     ├── pool_integrity.py           ← boot check + background worker
     │     ├── run_boot_check()              synchronous, before load
     │     ├── start_worker()                starts the background thread
@@ -74,7 +74,7 @@ step5.py (orchestrator)
           └── get_and_clear_changed_slots()  the only new method
 ```
 
-**Principle:** `biometric_pool_manager.py` knows nothing about the integrity module. It does its own thing — writes files, changes points, tracks which slots changed. `step5.py` connects both modules.
+**Principle:** `biometric_pool_manager.py` knows nothing about the integrity module. It does its own thing — writes files, changes points, tracks which slots changed. `main.py` connects both modules.
 
 ## 4. Write Strategy
 
@@ -98,8 +98,8 @@ Slot files (.emb, _aligned.jpg, _raw.jpg) are written directly by `cv2.imwrite()
 ### Event-driven hashing
 After each economic operation (process_tracker_lost):
 1. `biometric_pool_manager.py` writes files and updates `pool.json`
-2. `step5.py` fetches the list of changed slots: `get_and_clear_changed_slots()`
-3. `step5.py` queues them to the worker: `integrity.queue_slot_updates(user, tod, slots)`
+2. `main.py` fetches the list of changed slots: `get_and_clear_changed_slots()`
+3. `main.py` queues them to the worker: `integrity.queue_slot_updates(user, tod, slots)`
 4. The worker in the background: hashes the changed slots → updates `slot_XX.sha256` + `pool.json.sha256`
 
 ### Periodic full scan + backup
@@ -194,7 +194,7 @@ The last resort when both backups are damaged:
 5. The first tracker recognized by an Anchor → Shame → Queue fill → new slots at 10k pts
 6. After a few trackers the pool is operational again
 
-## 9. Integration with step5.py
+## 9. Integration with main.py
 
 ### Boot
 ```python
@@ -276,7 +276,7 @@ Minimal modifications (no new dependencies on integrity):
 | :--- | :--- | :--- |
 | `pool_integrity.py` | **NEW** — integrity check, backup, background worker | Entire file new |
 | `biometric_pool_manager.py` | Business logic | Atomic writes + changed slot tracking |
-| `step5.py` | Orchestrator | Integration: boot check + queue_slot_updates + shutdown |
+| `main.py` | Orchestrator | Integration: boot check + queue_slot_updates + shutdown |
 | `config.yaml` | Configuration | No changes |
 
 ## 14. Dependencies

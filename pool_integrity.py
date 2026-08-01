@@ -12,7 +12,7 @@ Architecture:
 - Dual Backup: Two .tar files, mtime-based selection, always overwrite the older one
 
 Integration:
-- Called from step5.py (orchestrator) — NOT from biometric_pool_manager.py
+- Called from main.py (orchestrator) — NOT from biometric_pool_manager.py
 - boot check runs BEFORE PoolManager.load_all_users()
 - background worker runs alongside inference loop
 
@@ -833,7 +833,7 @@ class IntegrityWorker:
         """
         Queue event-driven slot hashing (non-blocking).
         
-        Called by step5.py after PoolManager writes slot data.
+        Called by main.py after PoolManager writes slot data.
         Multiple calls are merged if worker is busy.
         
         Args:
@@ -1126,7 +1126,7 @@ class PoolIntegrityManager:
     """
     Main facade for pool data integrity.
     
-    Usage from step5.py:
+    Usage from main.py:
     
         # BOOT (before load_all_users):
         integrity = PoolIntegrityManager(pool_base_dir)

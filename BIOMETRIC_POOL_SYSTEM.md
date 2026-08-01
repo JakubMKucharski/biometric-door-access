@@ -773,7 +773,7 @@ Shame:
 ## 📦 Files
 
 - `biometric_pool_manager.py` - The main system (~1500 lines)
-- `step5.py` - The integrated pipeline with the on_tracker_lost callback
+- `main.py` - The integrated pipeline with the on_tracker_lost callback
 - `config.yaml` - The `biometric_pool` section
 - `arcface_inference.py` - The ArcFace inference module
 

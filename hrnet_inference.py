@@ -491,7 +491,7 @@ class HRNetInference:
         Run HRNet inference and return raw heatmaps.
         
         IMPORTANT: Input must be preprocessed to 256x256 RGB before calling.
-        Use preprocess_for_hrnet() from step5.py for proper padding + resize.
+        Use preprocess_for_hrnet() from main.py for proper padding + resize.
         
         Args:
             face_crop_rgb: Preprocessed face image as numpy array [256, 256, 3] RGB uint8

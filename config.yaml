@@ -632,11 +632,11 @@ switchbot_lock:
   # Master enable/disable switch
   enabled: true
   
-  # Path to lock configuration (relative to step5.py directory)
+  # Path to lock configuration (relative to main.py directory)
   # Contains: MAC address, encryption key, BLE timeouts
   config_path: "switchbot_lock/config_switchbot.yaml"
   
-  # Log file for access events (relative to step5.py directory)
+  # Log file for access events (relative to main.py directory)
   log_file: "logs/switchbot_access.log"
   
   # === DAEMON 1: BLE CONNECTION MANAGER ===

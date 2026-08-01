@@ -96,13 +96,13 @@ REM 1. Remove flag first (prevents systemd restart loop)
 adb shell "rm -f %FLAG_FILE%"
 REM 2. Stop systemd service (if running)
 adb shell "systemctl stop %SERVICE_NAME% 2>/dev/null || true"
-REM 3. Send SIGTERM to ANY step5.py process (including manual ones)
-adb shell "pkill -TERM -f 'python3.*step5.py' 2>/dev/null || true"
+REM 3. Send SIGTERM to ANY main.py process (including manual ones)
+adb shell "pkill -TERM -f 'python3.*main.py' 2>/dev/null || true"
 REM 4. Wait for graceful shutdown
 echo [SERVICE] Waiting for graceful shutdown (3s)...
 adb shell "sleep 3"
 REM 5. Verify and force kill if needed (using ps|grep to avoid pgrep self-match)
-adb shell "if [ $(ps aux | grep 'python3.*step5.py' | grep -v grep | wc -l) -gt 0 ]; then echo '[SERVICE] Force killing remaining...' && pkill -KILL -f 'python3.*step5.py'; else echo '[SERVICE] All instances stopped.'; fi"
+adb shell "if [ $(ps aux | grep 'python3.*main.py' | grep -v grep | wc -l) -gt 0 ]; then echo '[SERVICE] Force killing remaining...' && pkill -KILL -f 'python3.*main.py'; else echo '[SERVICE] All instances stopped.'; fi"
 goto :eof
 
 REM ============================================================================
@@ -253,11 +253,11 @@ REM Stop any running service first
 call :stop_service_helper
 
 REM Verify no instance is still running (using ps|grep to avoid pgrep self-match)
-for /f %%i in ('adb shell "ps aux | grep 'python3.*step5.py' | grep -v grep | wc -l"') do set PROC_COUNT=%%i
+for /f %%i in ('adb shell "ps aux | grep 'python3.*main.py' | grep -v grep | wc -l"') do set PROC_COUNT=%%i
 if not "%PROC_COUNT%"=="0" (
     echo.
     echo [ERROR] Failed to stop all instances! %PROC_COUNT% still running.
-    echo [ERROR] Try manually: adb shell "pkill -KILL -f step5.py"
+    echo [ERROR] Try manually: adb shell "pkill -KILL -f main.py"
     pause
     goto menu
 )
@@ -323,7 +323,7 @@ call :setup_logs_helper
 
 echo.
 echo [4/18] Pushing Python code...
-adb push step5.py /data/face_recognition/
+adb push main.py /data/face_recognition/
 adb push hrnet_inference.py /data/face_recognition/
 adb push arcface_inference.py /data/face_recognition/
 adb push face_landmark_processor.py /data/face_recognition/
@@ -443,8 +443,8 @@ echo ============================================================
 echo.
 
 :run_loop_full
-adb shell "cd /data/face_recognition && python3 step5.py"
-adb shell "cat /tmp/step5_exit_code 2>/dev/null || echo 0" > "%TEMP%\exit_code.txt"
+adb shell "cd /data/face_recognition && python3 main.py"
+adb shell "cat /tmp/main_exit_code 2>/dev/null || echo 0" > "%TEMP%\exit_code.txt"
 set /p EXIT_CODE=<"%TEMP%\exit_code.txt"
 
 if "%EXIT_CODE%"=="42" (
@@ -476,11 +476,11 @@ REM Stop any running service first
 call :stop_service_helper
 
 REM Verify no instance is still running (using ps|grep to avoid pgrep self-match)
-for /f %%i in ('adb shell "ps aux | grep 'python3.*step5.py' | grep -v grep | wc -l"') do set PROC_COUNT=%%i
+for /f %%i in ('adb shell "ps aux | grep 'python3.*main.py' | grep -v grep | wc -l"') do set PROC_COUNT=%%i
 if not "%PROC_COUNT%"=="0" (
     echo.
     echo [ERROR] Failed to stop all instances! %PROC_COUNT% still running.
-    echo [ERROR] Try manually: adb shell "pkill -KILL -f step5.py"
+    echo [ERROR] Try manually: adb shell "pkill -KILL -f main.py"
     pause
     goto menu
 )
@@ -501,8 +501,8 @@ echo ============================================================
 echo.
 
 :run_loop_only
-adb shell "cd /data/face_recognition && python3 step5.py"
-adb shell "cat /tmp/step5_exit_code 2>/dev/null || echo 0" > "%TEMP%\exit_code.txt"
+adb shell "cd /data/face_recognition && python3 main.py"
+adb shell "cat /tmp/main_exit_code 2>/dev/null || echo 0" > "%TEMP%\exit_code.txt"
 set /p EXIT_CODE=<"%TEMP%\exit_code.txt"
 
 if "%EXIT_CODE%"=="42" (
@@ -704,7 +704,7 @@ call :stop_service_helper
 
 echo.
 echo Pushing Python code and config...
-adb push step5.py /data/face_recognition/
+adb push main.py /data/face_recognition/
 adb push hrnet_inference.py /data/face_recognition/
 adb push arcface_inference.py /data/face_recognition/
 adb push face_landmark_processor.py /data/face_recognition/

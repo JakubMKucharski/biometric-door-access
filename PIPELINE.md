@@ -1,4 +1,4 @@
-# Step 5: HRNet Landmarks + ArcFace Alignment
+# ML Pipeline: HRNet Landmarks + ArcFace Alignment
 
 ## Platform
 - **Hardware**: Qualcomm QCS6490 / Adreno 643 GPU / Hexagon 693 DSP (HTP)
@@ -739,12 +739,12 @@ aligned = cv2.warpAffine(crop, tform, (112, 112), flags=cv2.INTER_LINEAR)
 ## Running
 
 ```batch
-step5.bat
+deploy.bat
 > Option 1: Full setup (push all + compile + run)
 ```
 
 **Required files**:
-- `step5.py`
+- `main.py`
 - `hrnet_inference.py`
 - `face_landmark_processor.py`
 - `hrnet_wrapper.c`

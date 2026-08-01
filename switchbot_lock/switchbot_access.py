@@ -13,10 +13,10 @@ Daemons:
   DaemonAutoLock  – 5min timer → own short BLE → lock
 
 Orchestrator (SwitchBotAccessController):
-  Thread-safe object with methods called from step5.py and daemon callbacks.
+  Thread-safe object with methods called from main.py and daemon callbacks.
   Decision table: tracker/biometrics/callback → start/stop daemons.
 
-Public API (called from step5.py):
+Public API (called from main.py):
   on_tracker_created(tracker_id)
   on_tracker_lost(tracker_id)
   on_user_recognized(user, tracker_id, score)
@@ -844,7 +844,7 @@ class SwitchBotAccessController:
     """
     SwitchBot Lock Ultra orchestrator.
 
-    Thread-safe dispatcher reacting to events from step5.py and daemon callbacks.
+    Thread-safe dispatcher reacting to events from main.py and daemon callbacks.
     Manages the daemon lifecycle and decides when to start them.
 
     Decision table:
@@ -966,7 +966,7 @@ class SwitchBotAccessController:
             return None
 
     # =========================================================================
-    # PUBLIC API - called from step5.py
+    # PUBLIC API - called from main.py
     # =========================================================================
 
     def on_tracker_created(self, tracker_id: int):

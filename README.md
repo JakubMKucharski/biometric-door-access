@@ -6,7 +6,7 @@ An edge-AI face recognition system that controls physical door access. It runs f
 
 - Full on-device ML pipeline: face detection, landmark estimation and face recognition run on the Hexagon NPU (QNN TFLite Delegate); no cloud, no external server.
 - Three isolated GStreamer pipelines (display/H.264 distribution, ML inference, GPU crop/undistort) for DMABUF isolation and crash containment.
-- 6-layer landmark stabilization: DARK sub-pixel extraction, Master-Slave Kalman architecture with scale normalization, voting-based fusion, adaptive filtering, pose gating with a Schmitt trigger, smart initialization. Details in README_step5.md.
+- 6-layer landmark stabilization: DARK sub-pixel extraction, Master-Slave Kalman architecture with scale normalization, voting-based fusion, adaptive filtering, pose gating with a Schmitt trigger, smart initialization. Details in PIPELINE.md.
 - Adaptive biometric pattern economy: a self-maintaining pool of face templates with a zero-sum point economy, batch voting and multi-layer contamination protection. Details in BIOMETRIC_POOL_SYSTEM.md.
 - Crash-safe data layer: SHA-256 checksums, dual atomic .tar backups and a three-level boot recovery cascade. Details in BIOMETRIC_POOL_Integrity.md.
 - SwitchBot Lock Ultra BLE protocol reverse engineering (Wireshark + pySwitchbot cross-checks), documented in switchbot_lock/PROTOCOL_INFO.md.
@@ -41,7 +41,7 @@ Main components:
 
 | File | Role |
 |------|------|
-| `step5.py` | Orchestrator: GStreamer pipelines, trackers, workers, integrations |
+| `main.py` | Orchestrator: GStreamer pipelines, trackers, workers, integrations |
 | `hrnet_wrapper.c` / `hrnet_inference.py` | NPU daemon + Python client for HRNet landmarks |
 | `arcface_wrapper.c` / `arcface_inference.py` | NPU daemon + Python client for ArcFace embeddings |
 | `face_landmark_processor.py` | 6-layer landmark stabilization (Kalman, voting, pose gate) |
@@ -50,7 +50,7 @@ Main components:
 | `door_access_controller.py` | Hikvision intercom control (backlight + door open) |
 | `switchbot_lock/` | SwitchBot Lock Ultra: BLE, crypto, daemons, orchestrator |
 | `service/` | systemd unit, env file, runtime wrapper, docs |
-| `step5.bat` | Windows deployment/management tool (ADB push, compile, service) |
+| `deploy.bat` | Windows deployment/management tool (ADB push, compile, service) |
 | `config.yaml` | All runtime parameters (camera, models, thresholds, integrations) |
 
 ## Hardware / platform
@@ -68,7 +68,7 @@ The `.tflite` models are NOT part of this repo and must be obtained separately:
 2. **Facial landmarks** — `hrnet_face` (Facial-Landmark-Detection): download the w8a8 variant from [Qualcomm AI Hub](https://aihub.qualcomm.com/models).
 3. **Face recognition** — ArcFace: obtain the model and quantize it to full INT8 yourself for your target device and camera. Quantization calibration should use images from *your* camera for best accuracy.
 
-Expected filenames (see `config.yaml` and `step5.bat`):
+Expected filenames (see `config.yaml` and `deploy.bat`):
 
 ```
 face_det_lite-lightweight-face-detection-w8a8.tflite
@@ -83,7 +83,7 @@ Always download the latest ready-made models from Qualcomm AI Hub and check thei
 1. Flash the Quectel-provided Yocto image on the Pi H1 and connect it via ADB.
 2. Copy `config.yaml` and fill in your values (RTSP URL, camera credentials, location, thresholds). Fill in `switchbot_lock/config_switchbot.yaml` with your lock's MAC address and encryption key (obtained from the SwitchBot API — see `switchbot_lock/PROTOCOL_INFO.md`).
 3. Place the three `.tflite` models (see above) in the project root.
-4. Run `step5.bat` on Windows and use option 1 (full setup: push, compile C wrappers on-device, run) or option 10 (install as an autonomous systemd service).
+4. Run `deploy.bat` on Windows and use option 1 (full setup: push, compile C wrappers on-device, run) or option 10 (install as an autonomous systemd service).
 
 Python dependencies on the device (present in the Quectel Yocto image or installable via pip): `numpy`, `opencv-python`, `pyyaml`, `requests`, `cryptography`, `dbus-python`, `PyGObject` (GStreamer bindings).
 
@@ -95,7 +95,7 @@ Python dependencies on the device (present in the Quectel Yocto image or install
 
 ## Documentation
 
-- [README_step5.md](README_step5.md) — ML pipeline and landmark stabilization deep dive
+- [PIPELINE.md](PIPELINE.md) — ML pipeline and landmark stabilization deep dive
 - [BIOMETRIC_POOL_SYSTEM.md](BIOMETRIC_POOL_SYSTEM.md) — biometric template pool and point economy
 - [BIOMETRIC_POOL_Integrity.md](BIOMETRIC_POOL_Integrity.md) — data integrity, backups, recovery
 - [service/SERVICE_DOCUMENTATION.md](service/SERVICE_DOCUMENTATION.md) — systemd service, NPU environment, debugging history

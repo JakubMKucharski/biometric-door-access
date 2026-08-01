@@ -306,7 +306,7 @@ class LockBLE:
 
         Two operating modes:
 
-        1. With GStreamer (daemons in step5.py):
+        1. With GStreamer (daemons in main.py):
            GStreamer main loop dispatches D-Bus signals → _on_notify in main thread
            → sets the Event → here event.wait() unblocks.
            context.acquire() returns False (GStreamer holds the context) → skip pump.

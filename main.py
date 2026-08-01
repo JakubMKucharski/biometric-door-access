@@ -4513,12 +4513,12 @@ class AirGapPipeline:
                                                                             
                                                                             # === DOOR ACCESS: Signal door open on recognition ===
                                                                             # Send only ONCE per tracker (deduplikacja - ochrona przed DDS)
-                                                                            print(f"[STEP5][DEBUG] Door check: door_controller={self.door_controller is not None}, door_signal_sent={tracker.door_signal_sent}, user={matched_user}, score={score:.3f}")
+                                                                            print(f"[MAIN][DEBUG] Door check: door_controller={self.door_controller is not None}, door_signal_sent={tracker.door_signal_sent}, user={matched_user}, score={score:.3f}")
                                                                             if self.door_controller is not None and not tracker.door_signal_sent:
-                                                                                print(f"[STEP5][DEBUG] >>> Calling on_user_recognized for {matched_user}")
+                                                                                print(f"[MAIN][DEBUG] >>> Calling on_user_recognized for {matched_user}")
                                                                                 self.door_controller.on_user_recognized(matched_user, tracker_id, score)
                                                                                 tracker.door_signal_sent = True
-                                                                                print(f"[STEP5][DEBUG] >>> door_signal_sent set to True for tracker {tracker_id}")
+                                                                                print(f"[MAIN][DEBUG] >>> door_signal_sent set to True for tracker {tracker_id}")
                                                                             
                                                                             # === SWITCHBOT LOCK: Signal unlock on recognition ===
                                                                             # Called on every recognition - controller manages state internally
@@ -4601,12 +4601,12 @@ class AirGapPipeline:
                                                                         if matched_user:
                                                                             # === DOOR ACCESS: Signal door open on recognition (legacy) ===
                                                                             # Send only ONCE per tracker (deduplikacja - ochrona przed DDS)
-                                                                            print(f"[STEP5][DEBUG] Legacy door check: door_controller={self.door_controller is not None}, door_signal_sent={tracker.door_signal_sent}, user={matched_user}, score={score:.3f}")
+                                                                            print(f"[MAIN][DEBUG] Legacy door check: door_controller={self.door_controller is not None}, door_signal_sent={tracker.door_signal_sent}, user={matched_user}, score={score:.3f}")
                                                                             if self.door_controller is not None and not tracker.door_signal_sent:
-                                                                                print(f"[STEP5][DEBUG] >>> Calling on_user_recognized (legacy) for {matched_user}")
+                                                                                print(f"[MAIN][DEBUG] >>> Calling on_user_recognized (legacy) for {matched_user}")
                                                                                 self.door_controller.on_user_recognized(matched_user, tracker_id, score)
                                                                                 tracker.door_signal_sent = True
-                                                                                print(f"[STEP5][DEBUG] >>> door_signal_sent set to True for tracker {tracker_id}")
+                                                                                print(f"[MAIN][DEBUG] >>> door_signal_sent set to True for tracker {tracker_id}")
                                                                             
                                                                             # === SWITCHBOT LOCK: Signal unlock on recognition (legacy) ===
                                                                             if self.switchbot_controller is not None:
@@ -4708,9 +4708,9 @@ class AirGapPipeline:
         Args:
             tracker_id: ID of the newly created tracker
         """
-        print(f"[STEP5][DEBUG] _on_tracker_created called: tracker_id={tracker_id}, door_controller={self.door_controller is not None}")
+        print(f"[MAIN][DEBUG] _on_tracker_created called: tracker_id={tracker_id}, door_controller={self.door_controller is not None}")
         if self.door_controller is not None:
-            print(f"[STEP5][DEBUG] >>> Calling door_controller.on_tracker_active({tracker_id})")
+            print(f"[MAIN][DEBUG] >>> Calling door_controller.on_tracker_active({tracker_id})")
             self.door_controller.on_tracker_active(tracker_id)
         
         # SwitchBot Lock: Notify tracker created (optional logging)
@@ -4728,9 +4728,9 @@ class AirGapPipeline:
             tracker: FaceTracker instance that was lost
         """
         # Notify door controller
-        print(f"[STEP5][DEBUG] _on_tracker_lost called: tracker_id={tracker.tracker_id}, door_controller={self.door_controller is not None}")
+        print(f"[MAIN][DEBUG] _on_tracker_lost called: tracker_id={tracker.tracker_id}, door_controller={self.door_controller is not None}")
         if self.door_controller is not None:
-            print(f"[STEP5][DEBUG] >>> Calling door_controller.on_tracker_lost({tracker.tracker_id})")
+            print(f"[MAIN][DEBUG] >>> Calling door_controller.on_tracker_lost({tracker.tracker_id})")
             self.door_controller.on_tracker_lost(tracker.tracker_id)
         
         # SwitchBot Lock: Notify tracker lost (triggers auto-lock timer if no active recognitions)
@@ -5768,7 +5768,7 @@ def main():
         print("\n[RESTART] Display state changed - signaling for restart...")
         # Write exit code to file for BAT script to read
         try:
-            with open('/tmp/step5_exit_code', 'w') as f:
+            with open('/tmp/main_exit_code', 'w') as f:
                 f.write('42')
         except:
             pass
@@ -5789,7 +5789,7 @@ def main():
         print("\n[RESTART] RTSP connection lost - signaling for restart...")
         # Write exit code to file for BAT script to read
         try:
-            with open('/tmp/step5_exit_code', 'w') as f:
+            with open('/tmp/main_exit_code', 'w') as f:
                 f.write('43')
         except:
             pass
@@ -5799,7 +5799,7 @@ def main():
     else:
         # Normal exit - write 0
         try:
-            with open('/tmp/step5_exit_code', 'w') as f:
+            with open('/tmp/main_exit_code', 'w') as f:
                 f.write('0')
         except:
             pass

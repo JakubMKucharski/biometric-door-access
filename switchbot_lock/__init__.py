@@ -1,7 +1,7 @@
 """
 SwitchBot Lock Ultra - access control package.
 
-Usage from step5.py:
+Usage from main.py:
     from switchbot_lock import SwitchBotAccessController
 
 Debug CLI (unchanged):

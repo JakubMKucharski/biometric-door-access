@@ -2,7 +2,7 @@
 
 **Platform:** Quectel Pi H1 (Qualcomm QCS6490, Adreno 643L, Hexagon v68)  
 **System:** Yocto Linux, systemd  
-**Application:** step5.py — face detection + HRNet landmarks + ArcFace biometrics  
+**Application:** main.py — face detection + HRNet landmarks + ArcFace biometrics  
 
 ---
 
@@ -14,7 +14,7 @@
 4. [Parameterization — qnn-env.conf](#4-parameterization--qnn-envconf)
 5. [Runtime wrapper — run_ai_wrapper.sh](#5-runtime-wrapper--run_ai_wrappersh)
 6. [systemd unit — face-recognition.service](#6-systemd-unit--face-recognitionservice)
-7. [Integration with step5.bat](#7-integration-with-step5bat)
+7. [Integration with deploy.bat](#7-integration-with-deploybat)
 8. [Paths on the device](#8-paths-on-the-device)
 9. [Debugging history](#9-debugging-history)
 10. [Diagnostics and commands](#10-diagnostics-and-commands)
@@ -26,7 +26,7 @@
 
 ### Why this exists
 
-The `step5.py` script uses the QNN TFLite Delegate to run inference on the NPU (Hexagon HTP). When started manually via ADB shell — it works. When started as a systemd service — it does not see the NPU/GPU accelerators.
+The `main.py` script uses the QNN TFLite Delegate to run inference on the NPU (Hexagon HTP). When started manually via ADB shell — it works. When started as a systemd service — it does not see the NPU/GPU accelerators.
 
 ### Root cause
 
@@ -70,12 +70,12 @@ A three-layer architecture instead of a single wrapper with exports. Separation 
 │  5. CPU governor → performance (all cores)                          │
 │  6. GPU governor → performance (Adreno)                             │
 │  7. Log rotation (if >10MB)                                         │
-│  8. exec python3 step5.py ← replaces the wrapper process            │
+│  8. exec python3 main.py ← replaces the wrapper process            │
 └─────────────────────────────────────────────────────────────────────┘
           │
           ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│                       step5.py                                      │
+│                       main.py                                      │
 │                                                                     │
 │  Pipeline A: Display (split-view) + H.264 via GStreamer             │
 │  Pipeline B: ML Inference (face detection on HTP via TFLite)        │
@@ -107,7 +107,7 @@ service/
 └── face-recognition.service     → /etc/systemd/system/face-recognition.service
 ```
 
-Files are pushed automatically by `step5.bat` (options 1, 10) via the `:install_service_helper` helper. Nothing needs to be done manually — the script validates the files' existence, cleans the old installation, pushes, chmods, daemon-reloads, enables.
+Files are pushed automatically by `deploy.bat` (options 1, 10) via the `:install_service_helper` helper. Nothing needs to be done manually — the script validates the files' existence, cleans the old installation, pushes, chmods, daemon-reloads, enables.
 
 ---
 
@@ -199,7 +199,7 @@ if [ ! -f "${FLAG_FILE}" ]; then
 fi
 ```
 
-The file `/data/face_recognition/.autostart_enabled` is a control mechanism from `step5.bat`. Option 10 creates the flag (touch), option 11 removes it (rm). The systemd `.service` has `ConditionPathExists=` on this file, but the wrapper double-checks — a safeguard against a race condition on restart.
+The file `/data/face_recognition/.autostart_enabled` is a control mechanism from `deploy.bat`. Option 10 creates the flag (touch), option 11 removes it (rm). The systemd `.service` has `ConditionPathExists=` on this file, but the wrapper double-checks — a safeguard against a race condition on restart.
 
 #### Wait for FastRPC device
 
@@ -268,7 +268,7 @@ Requires=bluetooth.target
 ConditionPathExists=/data/face_recognition/.autostart_enabled
 ```
 
-Systemd checks the condition **before** starting the service. If the file does not exist — the service does not start, without an error. An on/off mechanism controlled from `step5.bat` (options 10/11).
+Systemd checks the condition **before** starting the service. If the file does not exist — the service does not start, without an error. An on/off mechanism controlled from `deploy.bat` (options 10/11).
 
 ```ini
 StartLimitIntervalSec=300
@@ -341,11 +341,11 @@ Stdout and stderr of the wrapper (and then Python, thanks to `exec`) → file. `
 
 ---
 
-## 7. Integration with step5.bat
+## 7. Integration with deploy.bat
 
 ### Automatic installation
 
-The `step5.bat` script has a `:install_service_helper` helper invoked by options 1 (full setup) and 10 (enable autonomous). Procedure:
+The `deploy.bat` script has a `:install_service_helper` helper invoked by options 1 (full setup) and 10 (enable autonomous). Procedure:
 
 1. **Validation** — checks whether `service\face-recognition.service`, `service\qnn-env.conf`, `service\run_ai_wrapper.sh` exist in the project folder
 2. **Cleanup** — stop, disable, unmask, rm old files, daemon-reload
@@ -354,7 +354,7 @@ The `step5.bat` script has a `:install_service_helper` helper invoked by options
 5. **Enable** — daemon-reload + systemctl enable
 6. **Verification** — checks the presence of all three files on the device
 
-### Variables in step5.bat
+### Variables in deploy.bat
 
 ```batch
 set SERVICE_NAME=face-recognition

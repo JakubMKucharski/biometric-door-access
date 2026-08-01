@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-SCRIPT="/data/face_recognition/step5.py"
+SCRIPT="/data/face_recognition/main.py"
 FASTRPC_DEV="/dev/fastrpc-cdsp"
 FLAG_FILE="/data/face_recognition/.autostart_enabled"
 LOG_DIR="/data/face_recognition/logs"
