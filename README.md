@@ -87,11 +87,35 @@ Always download the latest ready-made models from Qualcomm AI Hub and check thei
 
 Python dependencies on the device (present in the Quectel Yocto image or installable via pip): `numpy`, `opencv-python`, `pyyaml`, `requests`, `cryptography`, `dbus-python`, `PyGObject` (GStreamer bindings).
 
-## Security notes
+## Security & responsible use
 
-- All credentials (camera password, RTSP URL, lock encryption key, MAC) live in `config.yaml` / `config_switchbot.yaml`. The committed files contain placeholders only — never commit your filled-in configs.
-- `BiometricData/` contains only the empty directory structure; biometric templates are generated at runtime and stay on the device.
-- This is a hobby/portfolio project. If you adapt it to a real door, treat it as a convenience layer, not as a primary security system.
+**Known limitation — no liveness detection.** The system does not yet implement anti-spoofing: a printed photo or a video of an enrolled person may be accepted by the recognition pipeline. Treat it as a convenience layer on top of a conventional lock, not as a primary security system. Liveness detection is the top item on the roadmap — contributions welcome.
+
+**Biometric data & privacy (GDPR).** Face embeddings and face crops are biometric data (special category under GDPR and similar laws). All processing happens on-device and nothing leaves your LAN, but if you deploy this system, *you* are responsible for legal compliance in your jurisdiction — including informing household members and guests whose faces may be captured.
+
+**Recommended operational practices:**
+
+- Never commit filled-in `config.yaml` / `config_switchbot.yaml` — the committed files contain placeholders only. All credentials (camera password, RTSP URL, lock encryption key, MAC) live in these configs, never in code.
+- Keep the Pi H1 and cameras on an isolated network segment (VLAN); restrict ADB access to your workstation.
+- Rotate the SwitchBot encryption key (re-fetch via the SwitchBot API) if you ever suspect it leaked.
+- Use HTTPS endpoints of the intercom where available; the door-open ISAPI call is local-network only.
+- `BiometricData/` in the repo contains only the empty directory structure; biometric templates are generated at runtime and stay on the device. Wipe them (`Dynamic/`, `Anchors/`, `Queue/`) before selling or disposing of the device.
+
+Vulnerability reports: see [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- **Liveness / anti-spoofing detection** — the top priority before this can be trusted as more than a convenience layer
+- Configurable lens model (support non-fisheye cameras out of the box)
+- ArcFace quantization tooling — automated INT8 calibration from the user's own camera footage
+- Ports to other QNN-capable Snapdragon boards (e.g. Hexagon v73 targets)
+- Empirical calibration of pose-gate and recognition thresholds
+
+See also the TODO section in [PIPELINE.md](PIPELINE.md). Have an idea? Open an issue.
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines (what's most needed, code rules, PR process) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). For anything non-trivial, open an issue first to discuss the approach.
 
 ## Documentation
 
